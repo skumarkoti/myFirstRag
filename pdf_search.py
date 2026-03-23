@@ -7,7 +7,7 @@ from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "your-groq-api-key-here")
 PDF_DIR = "./pdfs"          # folder containing your PDF file(s)
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
-LLM_MODEL = "llama3-8b-8192"
+LLM_MODEL = "llama-3.1-8b-instant"
 
 # --- Setup LLM and Embeddings ---
 Settings.llm = Groq(model=LLM_MODEL, api_key=GROQ_API_KEY)
