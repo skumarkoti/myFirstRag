@@ -1,0 +1,27 @@
+# ── ChromaDB persistent volume ────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: chroma-pvc
+  namespace: rag-app
+spec:
+  accessModes:
+    - ReadWriteMany          # Shared across API + worker pods
+  storageClassName: gp3      # AWS EKS gp3 / GKE pd-ssd / AKS managed-premium
+  resources:
+    requests:
+      storage: 50Gi          # Scale up as vector DB grows (1000 pages ≈ 1-2 GB)
+---
+# ── PDF upload volume ─────────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pdf-pvc
+  namespace: rag-app
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: gp3
+  resources:
+    requests:
+      storage: 100Gi

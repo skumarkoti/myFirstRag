@@ -1,0 +1,22 @@
+# Celery worker image — same base as API, different CMD
+FROM python:3.11-slim AS builder
+WORKDIR /build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential gcc g++ && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+FROM python:3.11-slim AS runtime
+RUN groupadd -r raguser && useradd -r -g raguser raguser
+WORKDIR /app
+COPY --from=builder /install /usr/local
+COPY app/ ./app/
+COPY workers/ ./workers/
+RUN mkdir -p /data/chroma_db /data/pdfs && chown -R raguser:raguser /data /app
+USER raguser
+
+CMD ["celery", "-A", "workers.celery_app", "worker", \
+     "--loglevel=info", \
+     "--concurrency=4", \
+     "--queues=pdf_ingest", \
+     "--pool=prefork"]

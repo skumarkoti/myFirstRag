@@ -1,0 +1,94 @@
+{
+  "title": "RAG Application Dashboard",
+  "uid": "rag-prod-001",
+  "schemaVersion": 38,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "gridPos": {"h": 4, "w": 4, "x": 0, "y": 0},
+      "title": "Active Connections",
+      "type": "stat",
+      "targets": [{"expr": "rag_active_connections", "legendFormat": "Connections"}],
+      "fieldConfig": {"defaults": {"thresholds": {"steps": [
+        {"color": "green", "value": null},
+        {"color": "yellow", "value": 30},
+        {"color": "red", "value": 45}
+      ]}}}
+    },
+    {
+      "id": 2, "gridPos": {"h": 4, "w": 4, "x": 4, "y": 0},
+      "title": "Query Success Rate",
+      "type": "stat",
+      "targets": [{"expr": "rate(rag_query_requests_total{status='success'}[5m]) / rate(rag_query_requests_total[5m]) * 100", "legendFormat": "Success %"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [
+        {"color": "red", "value": null},
+        {"color": "yellow", "value": 90},
+        {"color": "green", "value": 95}
+      ]}}}
+    },
+    {
+      "id": 3, "gridPos": {"h": 4, "w": 4, "x": 8, "y": 0},
+      "title": "Documents in Vector Store",
+      "type": "stat",
+      "targets": [{"expr": "rag_vector_store_documents_total", "legendFormat": "Docs"}],
+      "fieldConfig": {"defaults": {"thresholds": {"steps": [{"color": "blue", "value": null}]}}}
+    },
+    {
+      "id": 4, "gridPos": {"h": 4, "w": 4, "x": 12, "y": 0},
+      "title": "Pages Processed (total)",
+      "type": "stat",
+      "targets": [{"expr": "rag_pdf_pages_processed_total", "legendFormat": "Pages"}],
+      "fieldConfig": {"defaults": {"thresholds": {"steps": [{"color": "purple", "value": null}]}}}
+    },
+    {
+      "id": 5, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "title": "Query Latency — p50 / p95 / p99",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "histogram_quantile(0.50, rate(rag_query_duration_seconds_bucket[5m]))", "legendFormat": "p50"},
+        {"expr": "histogram_quantile(0.95, rate(rag_query_duration_seconds_bucket[5m]))", "legendFormat": "p95"},
+        {"expr": "histogram_quantile(0.99, rate(rag_query_duration_seconds_bucket[5m]))", "legendFormat": "p99"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "s"}}
+    },
+    {
+      "id": 6, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "title": "HTTP Request Rate by Status",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "sum(rate(rag_http_requests_total[1m])) by (status)", "legendFormat": "{{status}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 7, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 12},
+      "title": "PDF Ingestion Rate",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "rate(rag_pdf_ingest_total{status='success'}[5m])", "legendFormat": "Success/s"},
+        {"expr": "rate(rag_pdf_ingest_total{status='error'}[5m])", "legendFormat": "Error/s"},
+        {"expr": "rag_active_ingest_jobs", "legendFormat": "Active Jobs"}
+      ]
+    },
+    {
+      "id": 8, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12},
+      "title": "Vector Search Latency",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "histogram_quantile(0.95, rate(rag_vector_search_duration_seconds_bucket[5m]))", "legendFormat": "p95 ChromaDB"},
+        {"expr": "histogram_quantile(0.50, rate(rag_vector_search_duration_seconds_bucket[5m]))", "legendFormat": "p50 ChromaDB"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "s"}}
+    },
+    {
+      "id": 9, "gridPos": {"h": 6, "w": 24, "x": 0, "y": 20},
+      "title": "HTTP Endpoint Breakdown (req/s)",
+      "type": "bargauge",
+      "targets": [
+        {"expr": "sum(rate(rag_http_requests_total[5m])) by (endpoint, method)", "legendFormat": "{{method}} {{endpoint}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    }
+  ]
+}

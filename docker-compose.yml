@@ -1,0 +1,130 @@
+version: "3.9"
+
+# ── Shared data volumes ───────────────────────────────────────────────────────
+volumes:
+  chroma_data:
+  pdf_data:
+  prometheus_data:
+  grafana_data:
+  redis_data:
+
+# ── Shared network ────────────────────────────────────────────────────────────
+networks:
+  rag_net:
+    driver: bridge
+
+services:
+
+  # ── Redis (Celery broker + result backend) ──────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [rag_net]
+    volumes:
+      - redis_data:/data
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── RAG API (4 uvicorn workers) ─────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    networks: [rag_net]
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CHROMA_DIR: /data/chroma_db
+      PDF_UPLOAD_DIR: /data/pdfs
+    volumes:
+      - chroma_data:/data/chroma_db
+      - pdf_data:/data/pdfs
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Celery worker (PDF ingestion) ────────────────────────────────────────────
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    networks: [rag_net]
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CHROMA_DIR: /data/chroma_db
+      PDF_UPLOAD_DIR: /data/pdfs
+    volumes:
+      - chroma_data:/data/chroma_db
+      - pdf_data:/data/pdfs
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # ── Celery Flower (task dashboard) ──────────────────────────────────────────
+  flower:
+    image: mher/flower:2.0
+    restart: unless-stopped
+    networks: [rag_net]
+    ports:
+      - "5555:5555"
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      FLOWER_PORT: 5555
+    depends_on: [redis]
+
+  # ── Prometheus ───────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    restart: unless-stopped
+    networks: [rag_net]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+
+  # ── Grafana ──────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.0
+    restart: unless-stopped
+    networks: [rag_net]
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  # ── Redis Exporter (for Prometheus) ─────────────────────────────────────────
+  redis_exporter:
+    image: oliver006/redis_exporter:v1.58.0
+    restart: unless-stopped
+    networks: [rag_net]
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    depends_on: [redis]
